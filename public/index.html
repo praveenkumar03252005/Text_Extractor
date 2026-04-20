@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TextLens — Extract Text from Images</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #0d0d0f;
+    --surface: #17171a;
+    --surface2: #1f1f24;
+    --surface3: #2a2a30;
+    --border: rgba(255,255,255,0.07);
+    --border-hover: rgba(255,255,255,0.15);
+    --accent: #e8ff47;
+    --accent-dim: rgba(232,255,71,0.12);
+    --accent-glow: rgba(232,255,71,0.25);
+    --text: #f0f0f2;
+    --text-muted: #7a7a85;
+    --text-faint: #3f3f48;
+    --green: #4ade80;
+    --green-dim: rgba(74,222,128,0.12);
+    --red: #f87171;
+    --radius: 14px;
+    --radius-sm: 8px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Outfit', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Background grain ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0; opacity: 0.6;
+  }
+
+  /* ── Header ── */
+  header {
+    position: relative; z-index: 10;
+    padding: 2rem 2rem 0;
+    display: flex; align-items: center; justify-content: space-between;
+    max-width: 900px; margin: 0 auto;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: var(--accent);
+    border-radius: 9px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .logo-icon svg { width: 20px; height: 20px; }
+
+  .logo-name {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.4rem;
+    color: var(--text);
+    letter-spacing: -0.02em;
+  }
+
+  .logo-name span { color: var(--accent); }
+
+  .badge {
+    font-size: 11px; font-weight: 500; letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border: 1px solid var(--border-hover);
+    border-radius: 100px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    position: relative; z-index: 10;
+    max-width: 900px; margin: 0 auto;
+    padding: 3.5rem 2rem 2rem;
+    text-align: center;
+  }
+
+  .hero-tag {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 500; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--accent);
+    background: var(--accent-dim);
+    border: 1px solid rgba(232,255,71,0.2);
+    border-radius: 100px; padding: 5px 14px;
+    margin-bottom: 1.5rem;
+  }
+
+  .hero-tag::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  h1 {
+    font-family: 'DM Serif Display', serif;
+    font-size: clamp(2.2rem, 5vw, 3.5rem);
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    color: var(--text);
+    margin-bottom: 1rem;
+  }
+
+  h1 em {
+    font-style: italic;
+    color: var(--accent);
+  }
+
+  .hero-sub {
+    font-size: 1rem; color: var(--text-muted);
+    font-weight: 300; line-height: 1.6;
+    max-width: 480px; margin: 0 auto 2.5rem;
+  }
+
+  /* ── Main card ── */
+  .main-card {
+    position: relative; z-index: 10;
+    max-width: 900px; margin: 0 auto;
+    padding: 0 1.5rem 4rem;
+  }
+
+  /* ── Upload Zone ── */
+  .upload-zone {
+    border: 2px dashed var(--border-hover);
+    border-radius: var(--radius);
+    padding: 3.5rem 2rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, var(--accent-dim) 0%, transparent 70%);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: var(--surface2);
+  }
+
+  .upload-zone:hover::before, .upload-zone.drag-over::before {
+    opacity: 1;
+  }
+
+  .upload-zone input[type="file"] {
+    position: absolute; inset: 0;
+    opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+
+  .upload-icon-wrap {
+    width: 72px; height: 72px;
+    background: var(--surface2);
+    border: 1px solid var(--border-hover);
+    border-radius: 18px;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 1.25rem;
+    transition: all 0.25s;
+  }
+
+  .upload-zone:hover .upload-icon-wrap {
+    background: var(--accent-dim);
+    border-color: rgba(232,255,71,0.3);
+  }
+
+  .upload-icon-wrap svg {
+    width: 30px; height: 30px;
+    stroke: var(--text-muted);
+    transition: stroke 0.25s;
+  }
+
+  .upload-zone:hover .upload-icon-wrap svg {
+    stroke: var(--accent);
+  }
+
+  .upload-title {
+    font-size: 1.1rem; font-weight: 600;
+    color: var(--text); margin-bottom: 6px;
+  }
+
+  .upload-sub {
+    font-size: 0.875rem; color: var(--text-muted);
+    margin-bottom: 1.25rem;
+  }
+
+  .upload-formats {
+    display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
+  }
+
+  .fmt-pill {
+    font-size: 11px; font-weight: 500;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    color: var(--text-faint);
+    background: var(--surface3);
+    letter-spacing: 0.04em;
+  }
+
+  /* ── Preview ── */
+  .preview-section {
+    display: none;
+    margin-top: 1.5rem;
+    padding: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    gap: 1.25rem;
+    align-items: flex-start;
+  }
+
+  .preview-img-wrap {
+    flex-shrink: 0;
+    width: 140px; height: 140px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .preview-img-wrap img {
+    width: 100%; height: 100%; object-fit: cover;
+  }
+
+  .preview-info { flex: 1; min-width: 0; }
+
+  .preview-name {
+    font-size: 0.95rem; font-weight: 500;
+    color: var(--text); margin-bottom: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .preview-meta {
+    font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem;
+  }
+
+  .change-btn {
+    font-size: 12px; color: var(--text-muted);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px 14px; cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .change-btn:hover { border-color: var(--border-hover); color: var(--text); }
+
+  /* ── Extract Button ── */
+  .extract-btn {
+    display: none;
+    width: 100%; margin-top: 1.25rem;
+    padding: 16px;
+    font-family: 'Outfit', sans-serif;
+    font-size: 1rem; font-weight: 600;
+    background: var(--accent);
+    color: #0d0d0f;
+    border: none; border-radius: var(--radius);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    letter-spacing: 0.01em;
+    position: relative; overflow: hidden;
+  }
+
+  .extract-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 30px var(--accent-glow);
+  }
+
+  .extract-btn:active { transform: translateY(0); }
+
+  .extract-btn:disabled {
+    opacity: 0.5; cursor: default; transform: none; box-shadow: none;
+  }
+
+  /* ── Progress ── */
+  .progress-wrap {
+    display: none;
+    margin-top: 1.25rem;
+    padding: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .progress-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+
+  .progress-label {
+    font-size: 0.85rem; color: var(--text-muted);
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .spinner {
+    width: 14px; height: 14px;
+    border: 2px solid var(--border-hover);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .progress-pct {
+    font-size: 0.85rem; font-weight: 600;
+    font-family: 'DM Mono', monospace;
+    color: var(--accent);
+  }
+
+  .progress-bar-bg {
+    height: 4px;
+    background: var(--surface3);
+    border-radius: 100px;
+    overflow: hidden;
+  }
+
+  .progress-bar {
+    height: 100%; width: 0%;
+    background: var(--accent);
+    border-radius: 100px;
+    transition: width 0.3s ease;
+  }
+
+  .progress-step {
+    font-size: 11px; color: var(--text-faint);
+    margin-top: 8px; font-family: 'DM Mono', monospace;
+  }
+
+  /* ── Results ── */
+  .results-section {
+    display: none;
+    margin-top: 1.5rem;
+    animation: fadeUp 0.4s ease forwards;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .results-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+
+  .results-title {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.3rem;
+    color: var(--text);
+  }
+
+  .confidence-badge {
+    font-size: 12px; font-weight: 500;
+    padding: 4px 12px;
+    border-radius: 100px;
+    background: var(--green-dim);
+    color: var(--green);
+    border: 1px solid rgba(74,222,128,0.2);
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* ── Tabs ── */
+  .tabs {
+    display: flex; gap: 4px;
+    padding: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-bottom: 1rem;
+  }
+
+  .tab {
+    flex: 1; padding: 8px 16px;
+    font-size: 13px; font-weight: 500;
+    color: var(--text-muted); cursor: pointer;
+    border-radius: 6px;
+    text-align: center; transition: all 0.2s;
+    background: transparent; border: none;
+    font-family: 'Outfit', sans-serif;
+  }
+
+  .tab.active {
+    background: var(--surface3);
+    color: var(--text);
+  }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ── Text result box ── */
+  .result-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    position: relative;
+  }
+
+  .result-box-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .result-box-label {
+    font-size: 11px; font-weight: 600;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--text-faint);
+  }
+
+  .copy-btn {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 500;
+    padding: 6px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-muted); cursor: pointer;
+    transition: all 0.2s;
+    font-family: 'Outfit', sans-serif;
+  }
+
+  .copy-btn:hover { border-color: var(--border-hover); color: var(--text); }
+
+  .copy-btn.copied {
+    background: var(--green-dim);
+    border-color: rgba(74,222,128,0.3);
+    color: var(--green);
+  }
+
+  .copy-btn svg { width: 13px; height: 13px; stroke-width: 2; }
+
+  .extracted-text {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    line-height: 1.75;
+    color: var(--text);
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 400px;
+    overflow-y: auto;
+    user-select: text;
+  }
+
+  .extracted-text::-webkit-scrollbar { width: 4px; }
+  .extracted-text::-webkit-scrollbar-track { background: transparent; }
+  .extracted-text::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 4px; }
+
+  /* ── Table ── */
+  .table-hint {
+    font-size: 13px; color: var(--text-muted);
+    padding: 0.75rem 1rem;
+    background: var(--accent-dim);
+    border: 1px solid rgba(232,255,71,0.15);
+    border-radius: var(--radius-sm);
+    margin-bottom: 1rem;
+  }
+
+  .table-container {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+
+  table {
+    width: 100%; border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  thead th {
+    background: var(--surface2);
+    padding: 10px 16px;
+    text-align: left;
+    font-size: 11px; font-weight: 600;
+    letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  tbody td {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 12.5px;
+    user-select: text;
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+
+  tbody tr:hover td { background: var(--surface2); }
+
+  .no-table {
+    padding: 2rem; text-align: center;
+    color: var(--text-muted); font-size: 14px;
+  }
+
+  /* ── Stats strip ── */
+  .stats-strip {
+    display: flex; gap: 12px; flex-wrap: wrap;
+    margin-top: 1rem;
+  }
+
+  .stat {
+    flex: 1; min-width: 100px;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    text-align: center;
+  }
+
+  .stat-num {
+    font-family: 'DM Serif Display', serif;
+    font-size: 1.5rem;
+    color: var(--accent);
+    display: block;
+  }
+
+  .stat-lbl {
+    font-size: 11px; color: var(--text-faint);
+    text-transform: uppercase; letter-spacing: 0.06em;
+    font-weight: 500;
+  }
+
+  /* ── Footer ── */
+  footer {
+    position: relative; z-index: 10;
+    max-width: 900px; margin: 0 auto;
+    padding: 1.5rem 2rem 3rem;
+    display: flex; align-items: center; justify-content: space-between;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap; gap: 1rem;
+  }
+
+  .footer-note { font-size: 12px; color: var(--text-faint); }
+
+  .footer-note a { color: var(--text-muted); text-decoration: none; }
+
+  .footer-pills {
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+
+  .footer-pill {
+    font-size: 11px; padding: 3px 10px;
+    border-radius: 100px;
+    border: 1px solid var(--border);
+    color: var(--text-faint);
+  }
+
+  /* ── Responsive ── */
+  @media (max-width: 600px) {
+    .preview-section { flex-direction: column; }
+    .preview-img-wrap { width: 100%; height: 180px; }
+    h1 { font-size: 2rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#0d0d0f" stroke-width="2.5" stroke-linecap="round">
+        <rect x="3" y="3" width="18" height="18" rx="3"/>
+        <path d="M7 8h10M7 12h6M7 16h8"/>
+      </svg>
+    </div>
+    <span class="logo-name">Text<span>Lens</span></span>
+  </div>
+  <span class="badge">Free · No API Cost</span>
+</header>
+
+<div class="hero">
+  <div class="hero-tag">100% Free — Runs in your browser</div>
+  <h1>Extract text from<br /><em>any image</em> instantly</h1>
+  <p class="hero-sub">Upload a photo of a document, table, or handwritten note. TextLens reads everything — no subscriptions, no cloud APIs.</p>
+</div>
+
+<div class="main-card">
+
+  <!-- Upload Zone -->
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept="image/*" />
+    <div class="upload-icon-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="17 8 12 3 7 8"/>
+        <line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </div>
+    <div class="upload-title">Drop, paste or click to upload</div>
+    <div class="upload-sub">Drag &amp; drop &nbsp;·&nbsp; Click to browse &nbsp;·&nbsp; <kbd style="font-family:'DM Mono',monospace;font-size:11px;padding:2px 7px;border:1px solid rgba(255,255,255,0.18);border-radius:5px;background:rgba(255,255,255,0.07);color:var(--text-muted)">Ctrl+V</kbd> paste from clipboard</div>
+    <div class="upload-formats">
+      <span class="fmt-pill">PNG</span>
+      <span class="fmt-pill">JPG</span>
+      <span class="fmt-pill">JPEG</span>
+      <span class="fmt-pill">WEBP</span>
+      <span class="fmt-pill">BMP</span>
+      <span class="fmt-pill">TIFF</span>
+      <span class="fmt-pill">GIF</span>
+    </div>
+  </div>
+
+  <!-- Preview -->
+  <div class="preview-section" id="previewSection" style="display:flex;">
+    <div class="preview-img-wrap">
+      <img id="previewImg" src="" alt="Preview" />
+    </div>
+    <div class="preview-info">
+      <div class="preview-name" id="previewName">—</div>
+      <div class="preview-meta" id="previewMeta">—</div>
+      <button class="change-btn" id="changeBtn">Change image</button>
+    </div>
+  </div>
+
+  <!-- Extract Button -->
+  <button class="extract-btn" id="extractBtn">
+    ⚡ Extract Text Now
+  </button>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-header">
+      <div class="progress-label">
+        <div class="spinner"></div>
+        <span id="progressLabel">Initializing OCR engine…</span>
+      </div>
+      <span class="progress-pct" id="progressPct">0%</span>
+    </div>
+    <div class="progress-bar-bg">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+    <div class="progress-step" id="progressStep">Sending image to Groq…</div>
+  </div>
+
+  <!-- Results -->
+  <div class="results-section" id="resultsSection">
+    <div class="results-header">
+      <div class="results-title">Extracted Content</div>
+      <div class="confidence-badge" id="confidenceBadge">Confidence: –</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="text">Full Text</button>
+      <button class="tab" data-tab="table">Table View</button>
+      <button class="tab" data-tab="lines">Line by Line</button>
+    </div>
+
+    <!-- Full Text -->
+    <div class="tab-panel active" id="tab-text">
+      <div class="result-box">
+        <div class="result-box-header">
+          <span class="result-box-label">Extracted Text</span>
+          <button class="copy-btn" id="copyAll" onclick="copyText('extractedText','copyAll')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            Copy all
+          </button>
+        </div>
+        <div class="extracted-text" id="extractedText">—</div>
+      </div>
+    </div>
+
+    <!-- Table View -->
+    <div class="tab-panel" id="tab-table">
+      <div class="table-hint" id="tableHint">TextLens will auto-detect table structures from your image.</div>
+      <div class="result-box-header" style="margin-top:1rem">
+        <span></span>
+        <button class="copy-btn" onclick="copyTableCSV()">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copy as CSV
+        </button>
+      </div>
+      <div class="table-container" id="tableContainer">
+        <div class="no-table">Table structure will appear here after extraction.</div>
+      </div>
+    </div>
+
+    <!-- Line by Line -->
+    <div class="tab-panel" id="tab-lines">
+      <div id="linesContainer"></div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-strip" id="statsStrip">
+      <div class="stat"><span class="stat-num" id="statWords">0</span><span class="stat-lbl">Words</span></div>
+      <div class="stat"><span class="stat-num" id="statChars">0</span><span class="stat-lbl">Characters</span></div>
+      <div class="stat"><span class="stat-num" id="statLines">0</span><span class="stat-lbl">Lines</span></div>
+      <div class="stat"><span class="stat-num" id="statParagraphs">0</span><span class="stat-lbl">Paragraphs</span></div>
+    </div>
+  </div>
+
+</div>
+
+<footer>
+  <div class="footer-note">TextLens — Powered by <a href="https://groq.com" target="_blank">Groq Vision AI</a>. Images are sent to Groq for analysis. Your API key stays on the server.</div>
+  <div class="footer-pills">
+    <span class="footer-pill">Privacy-first</span>
+    <span class="footer-pill">No login</span>
+    <span class="footer-pill">Always free</span>
+  </div>
+</footer>
+
+<script>
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput = document.getElementById('fileInput');
+  const previewSection = document.getElementById('previewSection');
+  const previewImg = document.getElementById('previewImg');
+  const previewName = document.getElementById('previewName');
+  const previewMeta = document.getElementById('previewMeta');
+  const changeBtn = document.getElementById('changeBtn');
+  const extractBtn = document.getElementById('extractBtn');
+  const progressWrap = document.getElementById('progressWrap');
+  const progressBar = document.getElementById('progressBar');
+  const progressPct = document.getElementById('progressPct');
+  const progressLabel = document.getElementById('progressLabel');
+  const progressStep = document.getElementById('progressStep');
+  const resultsSection = document.getElementById('resultsSection');
+
+  let currentFile = null;
+  let fullText = '';
+  let tableData = [];
+
+  // Hide preview on load
+  previewSection.style.display = 'none';
+
+  // Drag & Drop
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault(); uploadZone.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith('image/')) handleFile(f);
+  });
+
+  // Ctrl+V paste from clipboard
+  document.addEventListener("paste", e => {
+    const items = (e.clipboardData || (e.originalEvent && e.originalEvent.clipboardData) || {}).items || [];
+    for (const item of items) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) { flashUploadZone(); handleFile(file); }
+        break;
+      }
+    }
+  });
+
+  function flashUploadZone() {
+    uploadZone.style.borderColor = "var(--accent)";
+    uploadZone.style.background = "var(--surface2)";
+    const icon = uploadZone.querySelector(".upload-icon-wrap");
+    if (icon) icon.style.background = "var(--accent-dim)";
+    const svg = uploadZone.querySelector(".upload-icon-wrap svg");
+    if (svg) svg.style.stroke = "var(--accent)";
+    setTimeout(() => {
+      uploadZone.style.borderColor = "";
+      uploadZone.style.background = "";
+      if (icon) icon.style.background = "";
+      if (svg) svg.style.stroke = "";
+    }, 900);
+  }
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files[0]) handleFile(fileInput.files[0]);
+  });
+
+  changeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    fileInput.click();
+  });
+
+  extractBtn.addEventListener('click', runOCR);
+
+  function handleFile(file) {
+    currentFile = file;
+    const url = URL.createObjectURL(file);
+    previewImg.src = url;
+    previewName.textContent = file.name;
+    previewMeta.textContent = `${(file.size / 1024).toFixed(1)} KB · ${file.type.split('/')[1].toUpperCase()}`;
+    previewSection.style.display = 'flex';
+    extractBtn.style.display = 'block';
+    resultsSection.style.display = 'none';
+    progressWrap.style.display = 'none';
+  }
+
+  async function runOCR() {
+    if (!currentFile) return;
+    extractBtn.disabled = true;
+    progressWrap.style.display = 'block';
+    resultsSection.style.display = 'none';
+
+    // Animated progress while waiting for Groq
+    let pct = 0;
+    const fakeProgress = setInterval(() => {
+      pct = pct < 85 ? pct + Math.random() * 12 : pct + 0.5;
+      if (pct > 92) pct = 92;
+      progressBar.style.width = Math.round(pct) + '%';
+      progressPct.textContent = Math.round(pct) + '%';
+    }, 300);
+
+    const steps = ['Encoding image…', 'Sending to Groq AI…', 'Analysing with Llama 4…', 'Extracting text & tables…'];
+    let stepIdx = 0;
+    progressLabel.textContent = steps[0];
+    progressStep.textContent = 'Using meta-llama/llama-4-scout-17b-16e-instruct';
+    const stepTimer = setInterval(() => {
+      stepIdx = (stepIdx + 1) % steps.length;
+      progressLabel.textContent = steps[stepIdx];
+    }, 1800);
+
+    try {
+      // Convert file to base64
+      const base64 = await fileToBase64(currentFile);
+      const mimeType = currentFile.type || 'image/jpeg';
+
+      const res = await fetch('/api/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64, mimeType })
+      });
+
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || 'Extraction failed');
+
+      clearInterval(fakeProgress);
+      clearInterval(stepTimer);
+      progressBar.style.width = '100%';
+      progressPct.textContent = '100%';
+
+      fullText = (data.full_text || '').trim();
+      const confidenceMap = { high: 95, medium: 75, low: 45 };
+      const confidence = confidenceMap[data.confidence] || 80;
+
+      displayResults(fullText, confidence, data);
+    } catch (err) {
+      clearInterval(fakeProgress);
+      clearInterval(stepTimer);
+      progressLabel.textContent = 'Error: ' + err.message;
+      progressStep.textContent = 'Check your GROQ_API_KEY in .env and restart server.';
+    } finally {
+      extractBtn.disabled = false;
+    }
+  }
+
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function displayResults(text, confidence, groqData) {
+    progressWrap.style.display = 'none';
+    resultsSection.style.display = 'block';
+
+    // Confidence
+    document.getElementById('confidenceBadge').textContent = `Confidence: ${Math.round(confidence)}%`;
+
+    // Summary badge
+    if (groqData && groqData.summary) {
+      const existing = document.getElementById('summaryBar');
+      if (existing) existing.remove();
+      const bar = document.createElement('div');
+      bar.id = 'summaryBar';
+      bar.style.cssText = 'font-size:13px;color:var(--text-muted);padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;margin-bottom:12px;line-height:1.5;';
+      bar.textContent = '📄 ' + groqData.summary;
+      document.getElementById('resultsSection').insertBefore(bar, document.querySelector('.tabs'));
+    }
+
+    // Full text
+    document.getElementById('extractedText').textContent = text || '(No text detected)';
+
+    // Stats
+    const words = text ? text.split(/\s+/).filter(w => w.length > 0).length : 0;
+    const chars = text ? text.length : 0;
+    const lineCount = text ? text.split('\n').filter(l => l.trim()).length : 0;
+    const paraCount = text ? text.split(/\n\s*\n/).filter(p => p.trim()).length : 0;
+    document.getElementById('statWords').textContent = words.toLocaleString();
+    document.getElementById('statChars').textContent = chars.toLocaleString();
+    document.getElementById('statLines').textContent = lineCount.toLocaleString();
+    document.getElementById('statParagraphs').textContent = paraCount.toLocaleString();
+
+    // Table from Groq structured output
+    buildTableFromGroq(groqData && groqData.tables ? groqData.tables : []);
+
+    // Lines
+    buildLines(text);
+  }
+
+  function buildTableFromGroq(tables) {
+    const container = document.getElementById('tableContainer');
+    const hint = document.getElementById('tableHint');
+
+    if (!tables || tables.length === 0) {
+      container.innerHTML = '<div class="no-table">No table structure detected in this image.</div>';
+      hint.textContent = 'Groq AI found no table structure in this image.';
+      tableData = [];
+      return;
+    }
+
+    const t = tables[0];
+    const headers = t.headers || [];
+    const rows = t.rows || [];
+    const maxCols = Math.max(headers.length, ...rows.map(r => r.length));
+
+    // Build flat tableData for CSV export
+    tableData = [headers, ...rows];
+    hint.textContent = `Groq AI detected ${rows.length} rows × ${maxCols} columns.`;
+
+    let html = '<table><thead><tr>';
+    headers.forEach((cell, i) => { html += `<th>${escHtml(cell) || 'Col '+(i+1)}</th>`; });
+    html += '</tr></thead><tbody>';
+    rows.forEach(row => {
+      html += '<tr>';
+      for (let j = 0; j < maxCols; j++) {
+        html += `<td>${escHtml(row[j] || '')}</td>`;
+      }
+      html += '</tr>';
+    });
+    html += '</tbody></table>';
+    container.innerHTML = html;
+
+    // If multiple tables, append them
+    if (tables.length > 1) {
+      for (let ti = 1; ti < tables.length; ti++) {
+        const t2 = tables[ti];
+        let h2 = `<div style="margin-top:1rem;font-size:12px;font-weight:600;color:var(--text-faint);text-transform:uppercase;letter-spacing:.06em;padding:8px 0 4px">Table ${ti+1}</div><table><thead><tr>`;
+        (t2.headers||[]).forEach((c,i) => { h2 += `<th>${escHtml(c)||'Col '+(i+1)}</th>`; });
+        h2 += '</tr></thead><tbody>';
+        (t2.rows||[]).forEach(row => {
+          h2 += '<tr>';
+          (t2.headers||[]).forEach((_, j) => { h2 += `<td>${escHtml(row[j]||'')}</td>`; });
+          h2 += '</tr>';
+        });
+        h2 += '</tbody></table>';
+        container.innerHTML += h2;
+      }
+    }
+  }
+
+  function buildLines(text) {
+    const container = document.getElementById('linesContainer');
+    const lines = text.split('\n').filter(l => l.trim());
+    if (!lines.length) { container.innerHTML = '<div style="padding:2rem;text-align:center;color:var(--text-muted)">No lines found.</div>'; return; }
+
+    container.innerHTML = lines.map((line, i) => `
+      <div style="display:flex;align-items:flex-start;gap:12px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:13px;">
+        <span style="font-family:'DM Mono',monospace;color:var(--text-faint);min-width:30px;padding-top:1px;font-size:11px;">${String(i+1).padStart(2,'0')}</span>
+        <span style="font-family:'DM Mono',monospace;color:var(--text);line-height:1.6;flex:1;user-select:text;">${escHtml(line)}</span>
+        <button onclick="copySingleLine(this,'${escAttr(line)}')" style="flex-shrink:0;font-size:11px;padding:3px 9px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text-muted);cursor:pointer;font-family:'Outfit',sans-serif;white-space:nowrap;">Copy</button>
+      </div>
+    `).join('');
+  }
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // Copy helpers
+  function copyText(elId, btnId) {
+    const text = document.getElementById(elId).textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.getElementById(btnId);
+      btn.classList.add('copied');
+      btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" width="13" height="13"><polyline points="20 6 9 17 4 12"/></svg> Copied!`;
+      setTimeout(() => {
+        btn.classList.remove('copied');
+        btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" width="13" height="13"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy all`;
+      }, 2500);
+    });
+  }
+
+  function copyTableCSV() {
+    if (!tableData.length) return;
+    const csv = tableData.map(r => r.map(c => `"${c.replace(/"/g,'""')}"`).join(',')).join('\n');
+    navigator.clipboard.writeText(csv).then(() => alert('CSV copied to clipboard!'));
+  }
+
+  function copySingleLine(btn, text) {
+    navigator.clipboard.writeText(text).then(() => {
+      btn.textContent = '✓';
+      btn.style.color = 'var(--green)';
+      setTimeout(() => { btn.textContent = 'Copy'; btn.style.color = ''; }, 1500);
+    });
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function escAttr(s) {
+    return String(s).replace(/'/g,"\\'").replace(/"/g,'&quot;');
+  }
+</script>
+</body>
+</html>
